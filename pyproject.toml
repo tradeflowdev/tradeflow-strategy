@@ -13,6 +13,10 @@ requires-python = ">=3.12,<3.13"
 # 현재 API·설정 읽기·DB 연결·마이그레이션에 사용하는 직접 의존성입니다.
 # 하위 의존성까지 고정하는 잠금 파일은 아닙니다.
 dependencies = [
+    # 공개 REST/캔들 WebSocket 수집용 클라이언트입니다.
+    "httpx==0.28.1",
+    "websockets==17.4",
+
     # HTTP API 프레임워크와 앱을 실행하는 ASGI 서버입니다.
     "fastapi==0.162.0",
     "uvicorn[standard]==0.54.0",
@@ -34,3 +38,10 @@ dependencies = [
 where = ["src"]
 include = ["tradeflow_strategy*"]
 namespaces = false
+
+# 경계 검증은 실제 사용자 키 없이 실행합니다.
+[project.optional-dependencies]
+dev = ["pytest==9.2.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
