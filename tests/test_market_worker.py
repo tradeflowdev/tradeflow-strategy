@@ -38,3 +38,28 @@ def test_confirm_delay_subscription_change_and_rest_failure(monkeypatch):
     assert collector.codes==("KRW-BTC","KRW-ETH") and len(calls)==10
     assert next(t for m,f,t in calls if f=="15m")==datetime(2026,12,1,0,15,tzinfo=UTC)
     get_settings.cache_clear()
+
+def test_ws_disconnect_requests_repair_without_synthesizing(monkeypatch):
+    monkeypatch.setenv("TRADEFLOW_STRATEGY_ENV_FILE","/dev/null")
+    monkeypatch.setenv("TRADEFLOW_STRATEGY_DATABASE_URL",
+        "postgresql+psycopg://tradeflow_strategy_paper:unused@localhost/tradeflow_strategy_paper")
+    from tradeflow_strategy.config import get_settings
+    get_settings.cache_clear()
+    from tradeflow_strategy.market_data.worker import Collector
+    calls,delays=[],[]
+    class Broken:
+        async def __aenter__(self):raise OSError("do-not-log-origin")
+        async def __aexit__(self,*args):pass
+    collector=Collector.__new__(Collector)
+    collector.codes=("KRW-BTC","KRW-ETH");collector.stop=asyncio.Event()
+    collector.settings=SimpleNamespace(websocket_reconnect_seconds=5)
+    collector.store=SimpleNamespace(connection=lambda *args:calls.append(args))
+    collector.socket=lambda codes:Broken()
+    collector.force_repair=False
+    async def pause(seconds):
+        delays.append(seconds);collector.stop.set()
+    collector.pause=pause
+    asyncio.run(collector.ws_loop())
+    assert calls==[(("KRW-BTC","KRW-ETH"),False,"disconnected")]
+    assert delays==[5] and collector.force_repair
+    get_settings.cache_clear()
