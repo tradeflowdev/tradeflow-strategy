@@ -58,7 +58,7 @@ class CandleStore:
                 if old and old.source in {"rest","ws"} and row.source=="synthetic":
                     raise MarketDataError("rest_history_conflict")
                 if old and old.source=="ws" and row.source=="rest" and (
-                        row.event_ms<old.event_ms or row.volume<old.volume or row.value<old.value):
+                        row.volume<old.volume or row.value<old.value or row.high<old.high or row.low>old.low):
                     raise MarketDataError("rest_not_caught_up")
                 values=asdict(row)|{"rest_checked_at":window.checked_at}
                 session.execute(insert(CandleRow).values(**values).on_conflict_do_update(

@@ -111,7 +111,7 @@ def test_rest_behind_known_ws_never_turns_trade_into_zero_volume(db):
     from tradeflow_strategy.market_data.models import CandleRow,Stream
     from tradeflow_strategy.market_data.upbit import MarketDataError
     db.store.provisional(candle(source="ws",stamp=2000))
-    for source in (Rest(previous=candle(START-STEP*2)),Rest((candle(stamp=1000),),candle(START-STEP*2))):
+    for source in (Rest(previous=candle(START-STEP*2)),Rest((replace(candle(stamp=1000),volume=D(1),value=D(11)),),candle(START-STEP*2))):
         with pytest.raises(MarketDataError):
             db.store.repair(source,"KRW-BTC","15m",target=START+STEP,history=2)
     with db.sessions() as s:
@@ -133,3 +133,12 @@ def test_read_api_distinguishes_provisional_and_indicator_only_data(db,monkeypat
         body=client.get("/market-data/candles/KRW-BTC/15m?confirmed_only=false").json()
         assert body["candles"][0]["source"]=="ws" and not body["candles"][0]["is_final"]
         assert client.get("/market-data/candles/INVALID/15m").status_code==422
+
+def test_rest_and_ws_timestamps_are_not_treated_as_shared_sequence(db):
+    from tradeflow_strategy.market_data.models import CandleRow
+    db.store.provisional(candle(source="ws",stamp=2000))
+    db.store.repair(Rest((candle(stamp=1000),),candle(START-STEP*2)),
+                    "KRW-BTC","15m",target=START+STEP,history=2)
+    with db.sessions() as s:
+        row=s.get(CandleRow,("KRW-BTC","15m",START))
+        assert row.source=="rest" and row.is_final
