@@ -3,6 +3,7 @@
 from functools import lru_cache
 from os import getenv
 from typing import Literal
+import re
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -24,6 +25,22 @@ class Settings(BaseSettings):
     # 기본 실행은 모의투자입니다. 실전은 별도 환경 파일이나 컨테이너 설정으로 지정합니다.
     mode: Literal["paper", "live"] = "paper"
     database_url: SecretStr = Field(min_length=1)
+
+    # 로컬 검증 종목은 values에서 주입하며 전체 시장/전략별 공급자로 확장합니다.
+    market_scope: Literal["configured", "all_krw"] = "configured"
+    market_codes: str = ""
+    candle_history_count: int = Field(default=200, ge=2, le=2000)
+    market_refresh_seconds: float = Field(default=300, gt=0, allow_inf_nan=False)
+    candle_rest_check_seconds: float = Field(default=3, gt=0, allow_inf_nan=False)
+    candle_initial_confirm_delay_seconds: float = Field(default=3, ge=0, allow_inf_nan=False)
+    websocket_reconnect_seconds: float = Field(default=5, gt=0, allow_inf_nan=False)
+    public_rest_spacing_seconds: float = Field(default=0.125, ge=0.1, allow_inf_nan=False)
+
+    def configured_markets(self) -> tuple[str, ...]:
+        values = tuple(code.strip() for code in self.market_codes.split(",") if code.strip())
+        if len(set(values)) != len(values) or any(not re.fullmatch(r"KRW-[A-Z0-9]{1,20}", code) for code in values):
+            raise ValueError("중복 없는 KRW 종목 코드가 필요합니다.")
+        return values
 
     @model_validator(mode="after")
     def validate_database_mode(self) -> "Settings":
