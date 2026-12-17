@@ -47,6 +47,8 @@ class Stream(Base):
     # 거래소 확인 완료 경계와 장애 상태를 구분해 누락을 무체결로 오판하지 않습니다.
     confirmed_through: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     coverage_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # 상장 이전 등 원본이 없는 구간도 REST 확인 완료 여부를 별도로 남깁니다.
+    history_checked_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_rest_ok: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_ws_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(String(32))
