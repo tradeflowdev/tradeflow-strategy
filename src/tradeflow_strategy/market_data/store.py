@@ -39,14 +39,15 @@ class CandleStore:
                 session.add(stream)
                 session.flush()
             desired_start = target-history*FRAMES[frame]
-            backfill = bool(stream.coverage_start and stream.coverage_start > desired_start)
+            checked_from = stream.history_checked_from or stream.coverage_start
+            backfill = bool(checked_from and checked_from > desired_start)
             if (stream.confirmed_through and stream.confirmed_through >= target
                     and not force and not stream.last_error and not backfill):
                 return True
             # 수집 목표가 늘면 현재 경계를 되돌리지 않고 과거 준비 구간부터 보충합니다.
             if backfill:
                 start = desired_start
-                end = min(stream.coverage_start, start+history*FRAMES[frame])
+                end = min(checked_from, start+history*FRAMES[frame])
             else:
                 # 마지막 완료 캔들도 재확인해 지연 원본이 보정을 대체할 수 있게 합니다.
                 start = (stream.confirmed_through-FRAMES[frame] if stream.confirmed_through else desired_start)
@@ -74,8 +75,9 @@ class CandleStore:
                 earliest=min(r.opened_at for r in rows)
                 stream.coverage_start=min(stream.coverage_start,earliest) if stream.coverage_start else earliest
             stream.confirmed_through=max(stream.confirmed_through,end) if stream.confirmed_through else end
+            stream.history_checked_from = min(checked_from, start) if checked_from else start
             stream.last_rest_ok=window.checked_at
-            stream.last_error=None if rows else "no_previous_close"
+            stream.last_error=None if stream.coverage_start else "no_previous_close"
             return True
 
     def provisional(self, candle:Candle):

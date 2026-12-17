@@ -108,3 +108,25 @@ def test_history_increase_backfills_existing_stream_without_rewinding(db):
     assert settings.candle_history_count == 200 and settings.effective_candle_history_count() == maximum_required_candles()
     settings.candle_history_count = 700
     assert settings.effective_candle_history_count() == 700
+
+
+def test_prelisting_empty_history_does_not_starve_new_candles(db):
+    from tradeflow_strategy.market_data.models import Stream
+    target = START+STEP
+    # 이전 종가가 없는 신규 시장도 최초 실제 캔들 이후의 최신 수집을 지속해야 합니다.
+    db.store.repair(Rest((candle(),)), "KRW-BTC", "15m", target=target, history=2)
+    requests = []
+    class OlderEmpty:
+        def verified_range(self, market, frame, start, end):
+            requests.append((start, end))
+            return VerifiedRange(market, frame, start, end, (), None, datetime.now(UTC))
+    db.store.repair(OlderEmpty(), "KRW-BTC", "15m", target=target, history=537)
+    with db.sessions() as s:
+        stream = s.get(Stream, ("KRW-BTC", "15m"))
+        assert stream.history_checked_from == target-STEP*537
+        assert stream.coverage_start == START and stream.last_error is None
+    db.store.repair(Rest((candle(), candle(target)), candle(START-STEP)),
+                    "KRW-BTC", "15m", target=target+STEP, history=537)
+    with db.sessions() as s:
+        assert s.get(Stream, ("KRW-BTC", "15m")).confirmed_through == target+STEP
+    assert len(requests) == 1
