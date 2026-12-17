@@ -51,7 +51,7 @@ class Collector:
                     return
                 try:
                     await asyncio.to_thread(self.store.repair,self.rest,market,frame,
-                        target=boundary(now,frame),history=self.settings.candle_history_count,force=force)
+                        target=boundary(now,frame),history=self.settings.effective_candle_history_count(),force=force)
                 except MarketDataError as error:
                     await asyncio.to_thread(self.store.rest_failure,market,frame,error.kind)
                 except SQLAlchemyError:
@@ -104,7 +104,7 @@ class Collector:
                         except (KeyError,ValueError,TypeError):
                             raise MarketDataError("invalid_response") from None
                         await asyncio.to_thread(self.store.provisional,candle)
-            except (WebSocketException,OSError,TimeoutError,MarketDataError,SQLAlchemyError):
+            except (WebSocketException,OSError,TimeoutError,MarketDataError,SQLAlchemyError,ValueError):
                 # 연결 끊김은 무체결 증거가 아닙니다. REST 복구 성공 전에 보정하지 않습니다.
                 print("market_websocket disconnected",flush=True)
             finally:

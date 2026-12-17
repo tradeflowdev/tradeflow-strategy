@@ -38,14 +38,21 @@ class CandleStore:
                 stream=Stream(market=market,frame=frame)
                 session.add(stream)
                 session.flush()
-            if stream.confirmed_through and stream.confirmed_through >= target and not force and not stream.last_error:
+            desired_start = target-history*FRAMES[frame]
+            backfill = bool(stream.coverage_start and stream.coverage_start > desired_start)
+            if (stream.confirmed_through and stream.confirmed_through >= target
+                    and not force and not stream.last_error and not backfill):
                 return True
-            # 마지막 완료 캔들도 재확인하여 지연 원본이 보정 캔들을 대체할 수 있게 합니다.
-            start=(stream.confirmed_through-FRAMES[frame] if stream.confirmed_through
-                   else target-history*FRAMES[frame])
-            if start>=target:
-                return True
-            end=min(target,start+history*FRAMES[frame])
+            # 수집 목표가 늘면 현재 경계를 되돌리지 않고 과거 준비 구간부터 보충합니다.
+            if backfill:
+                start = desired_start
+                end = min(stream.coverage_start, start+history*FRAMES[frame])
+            else:
+                # 마지막 완료 캔들도 재확인해 지연 원본이 보정을 대체할 수 있게 합니다.
+                start = (stream.confirmed_through-FRAMES[frame] if stream.confirmed_through else desired_start)
+                if start >= target:
+                    return True
+                end = min(target, start+history*FRAMES[frame])
             window=client.verified_range(market,frame,start,end)
             if (window.market,window.frame,window.start,window.end)!=(market,frame,start,end):
                 raise MarketDataError("incomplete_page")

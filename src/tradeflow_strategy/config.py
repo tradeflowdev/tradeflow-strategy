@@ -36,6 +36,11 @@ class Settings(BaseSettings):
     websocket_reconnect_seconds: float = Field(default=5, gt=0, allow_inf_nan=False)
     public_rest_spacing_seconds: float = Field(default=0.125, ge=0.1, allow_inf_nan=False)
 
+    def effective_candle_history_count(self) -> int:
+        # 작은 수집 설정도 허용 전략 전체의 준비 구간보다 낮아지지 않게 합니다.
+        from tradeflow_strategy.signals.parameters import maximum_required_candles
+        return max(self.candle_history_count, maximum_required_candles())
+
     def configured_markets(self) -> tuple[str, ...]:
         values = tuple(code.strip() for code in self.market_codes.split(",") if code.strip())
         if len(set(values)) != len(values) or any(not re.fullmatch(r"KRW-[A-Z0-9]{1,20}", code) for code in values):
